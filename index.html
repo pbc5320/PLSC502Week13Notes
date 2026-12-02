@@ -1,0 +1,1391 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PLSC 502 Week 13 Notes Packet</title>
+<script>window.MathJax={tex:{displayMath:[['$$','$$']],inlineMath:[]},options:{skipHtmlTags:['script','noscript','style','textarea']}};</script>
+<script async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+<style>
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;line-height:1.6;color:#1f2328;max-width:860px;margin:0 auto;padding:24px 18px 80px}
+h1{font-size:2rem;line-height:1.2;border-bottom:2px solid #d0d7de;padding-bottom:.4em}
+h2{margin-top:2.2em;border-bottom:1px solid #d0d7de;padding-bottom:.25em;color:#0b3d6e}
+h3{margin-top:1.6em;color:#0b3d6e}
+blockquote{margin:1em 0;padding:.6em 1em;background:#eef6ff;border-left:4px solid #3b82c4;border-radius:4px}
+blockquote p{margin:.4em 0}
+table{border-collapse:collapse;width:100%;margin:1em 0;font-size:.95rem;display:block;overflow-x:auto}
+th,td{border:1px solid #d0d7de;padding:6px 10px;vertical-align:top}
+th{background:#f3f6fa;text-align:left}
+tr:target td{background:#fff3b0}
+code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.9rem;background:#f6f8fa;border-radius:4px}
+pre{padding:12px;overflow-x:auto}
+.math{overflow-x:auto;margin:.6em 0}
+.figure-note{margin:1em 0;padding:.6em 1em;border:1px dashed #9aa5b1;border-radius:4px;color:#57606a;background:#fafbfc;font-size:.9rem}
+a{color:#0969da}
+td:target{background:#fff3b0}
+</style></head><body>
+<h1 id="plsc-502-week-13-notes-packet-predictions-forecasting-and-clustering">PLSC 502 Week 13 Notes Packet: Predictions, Forecasting, and Clustering</h1>
+<p>Notes for PLSC 502, Week 13 · Pamela Carey</p>
+<p>This packet covers Dr. Edgerton's Week 13 lecture ("lecture 13 01"): the shift from explaining relationships (causal inference) to predicting outcomes and finding structure in data. Every concept and every example from the video is included, with extra background and the equations written out step by step.</p>
+<blockquote>
+<p><strong>How to use this packet.</strong> For each concept: read the <em>In plain words</em> box, study the picture, then answer the <em>Check yourself</em> question before you read the answer. Trying to recall first is what makes it stick.</p>
+<p><strong>By the end you should be able to:</strong></p>
+<ul>
+<li>Explain why forecasting and causal inference need different standards.</li>
+<li>Split data into training, validation and testing sets, and say what each is for.</li>
+<li>Compute and interpret R-squared, MSE, accuracy, precision, recall and F1.</li>
+<li>Describe what ridge, lasso and elastic net do, and what alpha and lambda control.</li>
+<li>Explain how random forests and SVMs make predictions.</li>
+<li>Explain k-means and hierarchical clustering, and how to validate clusters.</li>
+</ul>
+</blockquote>
+<h2 id="lecture-roadmap">Lecture roadmap</h2>
+<p>The lecture has four goals, in this order:</p>
+<ol>
+<li>Separate <strong>forecasting</strong> (predict accurately) from <strong>causal inference</strong> (explain why).</li>
+<li>Learn how to <strong>train and evaluate</strong> predictive models: training, validation and testing sets, cross-validation, and metrics.</li>
+<li>Meet three popular prediction algorithms: <strong>elastic net</strong>, <strong>random forests</strong>, <strong>support vector machines (SVMs)</strong>.</li>
+<li>Introduce <strong>unsupervised learning</strong> through <strong>clustering</strong>.</li>
+</ol>
+<p>The thread connecting all four: a model that fits the data you already have is not necessarily a model that predicts well on data you have not seen. Almost everything in this lecture is a tool for managing that gap.</p>
+<div class="figure-note">Figure: concept map of the lecture · goal, 3 steps, 2 model families (interactive figure; see the Claude doc version)</div>
+
+<p>Read the map top to bottom: the goal drives three steps, and the models you fit split into supervised and unsupervised families.</p>
+<p><strong>Vocabulary to keep handy</strong></p>
+<table>
+<thead>
+<tr>
+<th>Term</th>
+<th>Plain meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="#1-forecasting-vs-causal-inference">Outcome (Y)</a></td>
+<td>The thing you are predicting or explaining</td>
+</tr>
+<tr>
+<td><a href="#4-elastic-net-regularized-regression">Predictors / features (X)</a></td>
+<td>The variables used to predict Y</td>
+</tr>
+<tr>
+<td><a href="#7-unsupervised-learning-clustering">Supervised learning</a></td>
+<td>Learning when you have an outcome Y to predict (<a href="#gl-ols-ordinary-least-squares">OLS</a>, <a href="#gl-elastic-net">elastic net</a>, <a href="#gl-random-forest">random forest</a>, <a href="#gl-support-vector-machine-svm">SVM</a>)</td>
+</tr>
+<tr>
+<td><a href="#7-unsupervised-learning-clustering">Unsupervised learning</a></td>
+<td>Learning when there is no outcome; you look for structure (clustering)</td>
+</tr>
+<tr>
+<td><a href="#the-two-hyperparameters">Hyperparameter</a></td>
+<td>A setting you choose before fitting (penalty strength, number of trees); not estimated from the data directly</td>
+</tr>
+<tr>
+<td><a href="#piece-1-the-ols-loss">Overfitting</a></td>
+<td>Fitting noise in the training data so well that new-data performance suffers</td>
+</tr>
+<tr>
+<td><a href="#2-training-validation-and-testing-data">Generalization</a></td>
+<td>How well the model performs on data it has not seen</td>
+</tr>
+</tbody>
+</table>
+<h2 id="1-forecasting-vs-causal-inference">1. Forecasting vs. causal inference</h2>
+<p>Forecasting and causal inference answer different questions, so they are judged by different standards.&#32;</p>
+<p>**Key Trade-Off: **</p>
+<ul>
+<li>Forecasting optimizes <strong>fit</strong></li>
+<li>Causal inference optimizes <strong>identification</strong></li>
+<li>You usually cannot have both perfectly at once.</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th></th>
+<th><strong>Forecasting (prediction)</strong></th>
+<th><strong>Causal inference</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Question</strong></td>
+<td>What will happen?</td>
+<td>Why does it happen, and how much does X change Y?</td>
+</tr>
+<tr>
+<td><strong>Success Means</strong></td>
+<td>Accurate predictions on unseen data</td>
+<td>An unbiased estimate of a causal parameter</td>
+</tr>
+<tr>
+<td><strong>Relationships</strong></td>
+<td>Can be purely correlational</td>
+<td>Must reflect the treatment, not confounders</td>
+</tr>
+<tr>
+<td><strong>Priority</strong></td>
+<td>Predictive accuracy</td>
+<td>Identification (ruling out confounding)</td>
+</tr>
+<tr>
+<td><strong>Typical tools this week</strong></td>
+<td>Elastic net, random forest, SVM</td>
+<td>Randomization, potential outcomes (see Section 9)</td>
+</tr>
+</tbody>
+</table>
+<h3 id="examples-from-the-lecture"><strong>Examples from the lecture</strong></h3>
+<p>Sort each example by the question it asks: <em>What will happen?</em> or <em>Why does it happen?</em></p>
+<table>
+<thead>
+<tr>
+<th>Example</th>
+<th>Goal</th>
+<th>The question</th>
+<th>Success means</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Weather forecast</strong></td>
+<td>Forecasting</td>
+<td>Will it rain tomorrow?</td>
+<td>A correct prediction. Correlations among pressure, humidity and temperature are enough; no causal mechanism needed.</td>
+</tr>
+<tr>
+<td><strong>Political science forecasting</strong></td>
+<td>Forecasting</td>
+<td>Which country enters a conflict next year? Who wins the election?</td>
+<td>Predicting correctly, not understanding the underlying process.</td>
+</tr>
+<tr>
+<td><strong>Sanctions and regime change</strong></td>
+<td>Causal inference</td>
+<td><em>Why</em> does a regime fall, and how much do sanctions contribute?</td>
+<td>Identification: the estimated effect reflects the sanctions, not confounding variables.</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p><strong>Check yourself.</strong> A study asks whether UN peacekeeping missions lower the chance that a civil war restarts. Forecasting or causal inference? Decide before reading on.</p>
+<p><em>Answer: causal inference. It asks how much the missions change the outcome, so confounders must be ruled out.</em></p>
+</blockquote>
+<p><strong>Why this matters.</strong> A model can predict extremely well and still tell you nothing about what would happen if you intervened. Practice question 10 in your course materials tests exactly this: a 95%-accurate turnout model does not reveal the effect of sending mailers.</p>
+<h2 id="2-training-validation-and-testing-data">2. Training, validation, and testing data</h2>
+<p>Once you move into prediction, the single biggest challenge is <strong>generalization</strong>. You do not care how well the model fits data it has already seen; you care how it performs on data it has not seen. To measure that, you split the data into distinct parts.</p>
+<table>
+<thead>
+<tr>
+<th>Set</th>
+<th>Role</th>
+<th>Analogy</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Training</td>
+<td>Estimate model parameters; what the algorithm learns from</td>
+<td>Teaches the model</td>
+</tr>
+<tr>
+<td>Validation</td>
+<td>Tune hyperparameters (penalty strength, learning rate, number of trees)</td>
+<td>Refines the model</td>
+</tr>
+<tr>
+<td>Testing</td>
+<td>Held out completely; used only at the end to evaluate performance on truly unseen data</td>
+<td>Judges the model</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Typical split.</strong> The slides give 70-80% training, 10-15% validation, 10-15% testing. In the video the instructor says 70% training, 15% validation and then "50%" testing; that is a slip of the tongue, since the three must sum to 100% (70/15/15).</p>
+<div class="figure-note">Figure: typical train / validation / test split · 70-15-15 (interactive figure; see the Claude doc version)</div>
+
+<p>Training teaches the model, validation refines it, and testing judges it.</p>
+<p><strong>Why the test set must stay untouched.</strong> The test set provides the only honest estimate of out-of-sample performance. If you peek at test performance to choose among models, the test set has become part of your tuning and the estimate is too optimistic (practice question 8).</p>
+<p><strong>Cross-validation (when data are limited)</strong></p>
+<ol>
+<li>Divide the data into K folds.</li>
+<li>Train on K - 1 folds.</li>
+</ol>
+<p><strong><em>K - 1 folds</em></strong> <em>= every fold except the one held out. With K = 5, you train on 4 folds (80% of the data) and validate on the 5th (20%).</em>
+3. Validate on the one remaining fold.
+4. Repeat so each fold takes a turn as the validation set.
+5. Average the K performance scores.</p>
+<p>This gives every observation a chance to be in a validation set and yields a more stable estimate of model performance than a single split.</p>
+<div class="figure-note">Figure: 5-fold cross-validation · 5 rounds (interactive figure; see the Claude doc version)</div>
+
+<p>Each row is one round: the highlighted fold is held out for validation while the other four train the model.</p>
+<p><strong>How the pieces fit together (the lecture's framework)</strong></p>
+<ul>
+<li>On the <strong>training set</strong>: fit the model by minimizing a loss (such as MSE) or maximizing fit (such as R-squared).</li>
+<li>On the <strong>validation set</strong>: tune hyperparameters to find the sweet spot that avoids overfitting.</li>
+<li>On the <strong>testing set</strong>: evaluate with your preferred metric (R-squared, MSE, accuracy, F1) to see how well the model generalizes.</li>
+</ul>
+<p>This structure underlies everything from simple regression to deep learning networks.</p>
+<blockquote>
+<p><strong>In plain words.</strong> Training is practice, validation is a dress rehearsal where you adjust, and testing is the real exam you take once. Grading yourself on the practice questions would flatter you.</p>
+<p><strong>Watch out.</strong> If you use test-set performance to choose between models, the test set has quietly become part of your tuning, and your final score will be too rosy.</p>
+<ul>
+<li>*Too rosy" = overly optimistic. If you pick the model that scores best on the test set, that score is biased upward, so it overstates how well the model will do on truly new data. *</li>
+</ul>
+<p><strong>Check yourself.</strong> Your dataset is small and you cannot spare a large validation set. What can you do instead?</p>
+<p><em>Answer: use k-fold cross-validation. Train on K - 1 folds, validate on the remaining fold, repeat so every fold is held out once, and average the scores.</em></p>
+</blockquote>
+<h2 id="3-evaluation-metrics">3. Evaluation metrics</h2>
+<p>Metrics are quantitative ways to assess how close predictions are to observed outcomes. Use regression metrics for continuous outcomes and classification metrics for categorical ones. The best metric depends on the task.</p>
+<h3 id="r-squared-regression">R-squared (regression)</h3>
+<p>R-squared is the share of variation in the outcome that the model explains. Step by step: (1) the denominator, the total sum of squares, is the total variation of Y around its mean; (2) the numerator, the sum of squared residuals, is the variation the model fails to explain; (3) one minus their ratio is the explained share.</p>
+<div class="math">
+$$
+R^2 = 1 - \frac{\text{SSR}}{\text{TSS}} = 1 - \frac{\sum_{i=1}^{n}(y_i - \hat{y}_i)^2}{\sum_{i=1}^{n}(y_i - \bar{y})^2}
+$$
+</div>
+
+<p>The closer R-squared is to 1, the more variance is explained. <strong>The catch:</strong> R-squared always increases as you add predictors, even irrelevant ones. That is why analysts use adjusted R-squared or regularization (such as elastic net) to penalize needless complexity.</p>
+<p><strong>Lecture example (GDP growth).</strong> A model predicts GDP growth from trade, democracy and regime type and has R-squared = 0.82. It explains 82% of the variation in GDP growth across your sample. That does not mean it will predict <em>future</em> GDP growth well: R-squared tells you <strong>fit</strong>, not <strong>forecast accuracy</strong>.</p>
+<h3 id="mean-squared-error-regression">Mean squared error (regression)</h3>
+<p>MSE is the average squared gap between observed and predicted values. It is the pure measure of prediction accuracy.</p>
+<div class="math">
+$$
+\text{MSE} = \frac{1}{n}\sum_{i=1}^{n}(y_i - \hat{y}_i)^2
+$$
+</div>
+
+<ul>
+<li>Lower is better. Because errors are squared, large misses are penalized heavily and a few big errors can dominate the score.</li>
+<li><strong>RMSE</strong> (root MSE) takes the square root, which puts the error back on the original scale of Y.</li>
+<li>MSE is the quantity most commonly <em>minimized</em> when training regression-based models (OLS, ridge, elastic net).</li>
+<li>When comparing two models, the one with lower MSE is usually better for forecasting, but check that the difference holds across repeated samples.</li>
+</ul>
+<h3 id="accuracy-classification">Accuracy (classification)</h3>
+<div class="math">
+$$
+\text{Accuracy} = \frac{\text{Number of correct predictions}}{\text{Total predictions}}
+$$
+</div>
+
+<p>It is simple, intuitive and widely reported, but it can be deceptive.</p>
+<p><strong>Lecture example (rare wars).</strong> Suppose 95% of country-years are peace years and only 5% are war years. A model that predicts "peace" every single time scores 95% accuracy yet identifies zero wars. (The transcript reads "90% ... only 5%", which does not add up; the 95/5 split is what makes the 95% figure work.) For rare events such as coups, terrorist attacks and civil wars, use precision, recall and F1.</p>
+<h3 id="precision-recall-and-f1-classification">Precision, recall, and F1 (classification)</h3>
+<ul>
+<li><strong>Precision:</strong> of all the cases the model <em>predicted</em> positive, how many were actually positive?</li>
+<li><strong>Recall:</strong> of all the <em>actual</em> positive cases, how many did the model catch?</li>
+<li><strong>F1:</strong> the harmonic mean of the two; one number that balances false negatives (missed events) against false positives (false alarms).</li>
+</ul>
+<div class="math">
+$$
+\text{Precision} = \frac{TP}{TP + FP}, \qquad \text{Recall} = \frac{TP}{TP + FN}
+$$
+</div>
+
+<div class="math">
+$$
+F_1 = 2 \times \frac{\text{Precision} \times \text{Recall}}{\text{Precision} + \text{Recall}}
+$$
+</div>
+
+<p><strong>Lecture example (civil conflict).</strong> Recall captures whether you <em>miss</em> real wars; precision captures how many of your <em>predicted</em> wars actually occur. High accuracy with a low F1 usually means the model is missing rare positive cases. A high F1 means it balances sensitivity and specificity well, which is ideal for rare-event forecasting.</p>
+<p><strong>Extra worked example (mine, not from the lecture).</strong> In 100 country-years, 5 wars occur. A model flags 4 wars, 3 correctly (TP = 3, FP = 1, FN = 2). Precision = 3/4 = 0.75; recall = 3/5 = 0.60; F1 = 2(0.75)(0.60)/(0.75 + 0.60) = 0.90/1.35 ≈ 0.667. Accuracy = (3 + 94)/100 = 97%, which looks great but hides that two of five wars were missed.</p>
+<div class="figure-note">Figure: confusion matrix · TP 3, FN 2, FP 1, TN 94 (interactive figure; see the Claude doc version)</div>
+
+<p>The extra example as a picture. Accuracy counts the green and grey cells (97 of 100), but the red cell, two missed wars, is the failure that recall and F1 expose.</p>
+<table>
+<thead>
+<tr>
+<th>Metric</th>
+<th>Outcome type</th>
+<th>Better when</th>
+<th>Watch out for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>R-squared</td>
+<td>Continuous</td>
+<td>Higher</td>
+<td>Always rises with more predictors; measures fit, not forecast</td>
+</tr>
+<tr>
+<td>MSE / RMSE</td>
+<td>Continuous</td>
+<td>Lower</td>
+<td>Large errors dominate</td>
+</tr>
+<tr>
+<td>Accuracy</td>
+<td>Categorical</td>
+<td>Higher</td>
+<td>Misleading with imbalanced classes</td>
+</tr>
+<tr>
+<td>F1</td>
+<td>Categorical</td>
+<td>Higher</td>
+<td>Balances precision and recall; best for rare events</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p><strong>In plain words.</strong> R-squared and MSE grade number-guessing; accuracy, precision, recall and F1 grade category-guessing. When the event you care about is rare, accuracy is the weakest of the four.</p>
+<p><strong>Watch out.</strong> R-squared always rises when you add predictors, even useless ones, and it describes fit on the data you have, not forecasting accuracy.</p>
+<p><strong>Check yourself.</strong> A civil-war model labels every country-year "peace" and scores 95% accuracy when wars are 5% of cases. What are its recall and its F1?</p>
+<p><em>Answer: recall is 0 because it catches none of the real wars, and F1 is 0 too (by convention, since nothing is predicted positive). Accuracy hid the failure.</em></p>
+</blockquote>
+<h2 id="4-elastic-net-regularized-regression">4. Elastic net (regularized regression)</h2>
+<p>Elastic net combines two regularization ideas, <strong>ridge</strong> and <strong>lasso</strong>, to balance shrinking coefficients against selecting features. It is not about maximizing fit; it is about controlling model complexity to improve generalization.</p>
+<h3 id="the-equation">The equation</h3>
+<div class="math">
+$$
+\min_{\beta}\;\underbrace{\sum_{i=1}^{n}(y_i-\hat{y}_i)^2}_{\text{OLS loss}} \;+\; \lambda\Big[\underbrace{\alpha\,\lVert\beta\rVert_1}_{\text{lasso (L1)}} + \underbrace{(1-\alpha)\,\lVert\beta\rVert_2^2}_{\text{ridge (L2)}}\Big]
+$$
+</div>
+
+<p>Read it in two pieces. The <strong>first term</strong> is the model's fit to the data. The <strong>second term</strong> is a penalty that charges a cost for large coefficients. (The slide writes this as "Elastic Net = beta(OLS loss) + ..."; the standard form above is the same idea: minimize loss plus penalty.)</p>
+<h3 id="piece-1-the-ols-loss">Piece 1: the OLS loss</h3>
+<p>The standard residual sum of squares, the foundation of regression. OLS tries to fit every wiggle in the data. With many correlated predictors this leads to <strong>overfitting</strong>: great fit on training data, poor performance on new data. Regularization adds a small penalty to discourage overly large or unnecessary coefficients.</p>
+<h3 id="piece-2a-ridge-penalty-l2">Piece 2a: ridge penalty (L2)</h3>
+<div class="math">
+$$
+\lVert\beta\rVert_2^2 = \beta_1^2 + \beta_2^2 + \cdots + \beta_p^2
+$$
+</div>
+
+<ul>
+<li>Shrinks coefficients toward zero but <strong>never exactly to zero</strong>.</li>
+<li>Reduces variance but keeps all predictors in the model.</li>
+<li>Works best when predictors are correlated, because it spreads the penalty evenly across them.</li>
+<li><strong>Lecture example:</strong> if two predictors are nearly identical, OLS gives unstable estimates, while ridge smooths them out by averaging their effect.</li>
+</ul>
+<h3 id="piece-2b-lasso-penalty-l1">Piece 2b: lasso penalty (L1)</h3>
+<div class="math">
+$$
+\lVert\beta\rVert_1 = |\beta_1| + |\beta_2| + \cdots + |\beta_p|
+$$
+</div>
+
+<ul>
+<li>Uses absolute values instead of squares, so some coefficients shrink <strong>exactly to zero</strong>.</li>
+<li>That makes lasso perform <strong>automatic variable selection</strong>: it keeps the strongest predictors and drops weak ones.</li>
+<li>Weakness: with highly correlated predictors it is unstable and tends to pick one variable and ignore the others.</li>
+</ul>
+<p>Elastic net fixes this by combining lasso's sparsity with ridge's stability.</p>
+<h3 id="the-two-hyperparameters">The two hyperparameters</h3>
+<table>
+<thead>
+<tr>
+<th>Hyperparameter</th>
+<th>What it controls</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>lambda</td>
+<td>Overall penalty strength</td>
+<td>Larger lambda: coefficients shrink more, <strong>bias rises, variance falls</strong>. Smaller lambda: the model approaches OLS (higher variance, lower bias).</td>
+</tr>
+<tr>
+<td>alpha</td>
+<td>The mix of lasso and ridge</td>
+<td>alpha = 1: pure lasso. alpha = 0: pure ridge. 0 &lt; alpha &lt; 1: elastic net (hybrid).</td>
+</tr>
+</tbody>
+</table>
+<div class="figure-note">Figure: alpha spectrum · ridge, elastic net, lasso (interactive figure; see the Claude doc version)</div>
+
+<p>Alpha chooses the kind of penalty; lambda chooses how heavy it is.</p>
+<p>In practice both are tuned by <strong>cross-validation</strong>: pick the combination that minimizes validation error (for example, validation MSE).</p>
+<div class="figure-note">Figure: bias-variance schematic · where to tune lambda (interactive figure; see the Claude doc version)</div>
+
+<p>Why lambda is tuned on validation data: training error always prefers the most flexible model, but validation error shows where flexibility starts to hurt.</p>
+<h3 id="elastic-net-vs-ols-the-lectures-comparison">Elastic net vs. OLS (the lecture's comparison)</h3>
+<table>
+<thead>
+<tr>
+<th>Aspect</th>
+<th>OLS</th>
+<th>Elastic net</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Penalty</td>
+<td>None</td>
+<td>Ridge (L2) + lasso (L1)</td>
+</tr>
+<tr>
+<td>Feature selection</td>
+<td>No</td>
+<td>Yes, via the lasso component</td>
+</tr>
+<tr>
+<td>Coefficient stability</td>
+<td>Lower (overfitting risk higher)</td>
+<td>Higher; reduces overfitting</td>
+</tr>
+<tr>
+<td>Handles multicollinearity</td>
+<td>Poorly</td>
+<td>Improved</td>
+</tr>
+</tbody>
+</table>
+<p><strong>High-dimensional data.</strong> When the number of predictors p exceeds the number of observations n, OLS cannot even be estimated properly, but elastic net still works. That is why it is a go-to tool for text features, network metrics, or dozens of socioeconomic indicators.</p>
+<p><strong>Use elastic net when:</strong> you have many predictors (more than observations), your predictors are correlated (overlapping demographic or institutional variables), you want automatic feature selection without stepwise regression, and you need to balance complexity against predictive accuracy.</p>
+<p><strong>Benefits recap:</strong> regularization penalizes complexity and prevents overfitting; it is flexible; it suits political and social science settings with multicollinearity and small samples. <strong>But</strong> the coefficients are not to be read as causal effects. The aim is predictive power with parsimonious models.</p>
+<blockquote>
+<p><strong>In plain words.</strong> OLS chases every wiggle in the training data. Elastic net adds a price tag on big coefficients so the model stays simple enough to work on new data. Lambda sets the price; alpha sets which kind of price: ridge, lasso or a blend.</p>
+<p><strong>Watch out.</strong> Elastic net coefficients are built for prediction. Do not read them as causal effects.</p>
+<p><strong>Check yourself.</strong> Two predictors are nearly identical and you want the model to keep one and drop the other automatically. Which penalty do you reach for, and what is the catch?</p>
+<p><em>Answer: lasso (L1) can set a coefficient exactly to zero, but with highly correlated predictors it picks one somewhat arbitrarily and is unstable. Elastic net blends in ridge to stabilize it.</em></p>
+<p><strong>Check yourself.</strong> As lambda increases, what happens to bias and variance?</p>
+<p><em>Answer: coefficients shrink more, so bias rises and variance falls. As lambda approaches 0 the model approaches OLS: lower bias, higher variance.</em></p>
+</blockquote>
+<h2 id="5-random-forests">5. Random forests</h2>
+<p>A random forest is an <strong>ensemble</strong> of many decision trees. Think of it as averaging the opinions of many slightly different, imperfect experts.</p>
+<p><strong>How it is built, step by step</strong></p>
+<ol>
+<li><strong>Bootstrap (bagging):</strong> each tree is trained on a bootstrap sample, a random draw of the data with replacement.</li>
+<li><strong>Random predictors at each split:</strong> at every split, the tree considers only a random subset of the predictors. This decorrelates the trees and reduces variance.</li>
+<li><strong>Aggregate:</strong> for regression, average the trees' predictions; for classification, take a majority vote.</li>
+</ol>
+<div class="figure-note">Figure: random forest flow · bootstrap, trees, combine (interactive figure; see the Claude doc version)</div>
+
+<p>The three steps as a picture. Three trees are drawn here; a real forest grows hundreds.</p>
+<p><strong>What a single tree does (lecture diagram).</strong> Each node is a split on a predictor, for example "is x2 &lt; 0.82?" If no, go one way; otherwise go the other. The data are partitioned recursively into increasingly homogeneous subsets. Some trees overestimate and others underestimate, but collectively they balance out. The power of the forest comes from <strong>diversity</strong>: each tree learns slightly different patterns, so the ensemble is far more stable than any one tree.</p>
+<p><strong>Advantages</strong></p>
+<ul>
+<li>Handles nonlinear relationships and interactions automatically.</li>
+<li>Reduces variance and overfitting relative to a single tree.</li>
+<li>Provides <strong>variable importance</strong> measures showing which features contribute most.</li>
+</ul>
+<p><strong>Interpreting a forest.</strong> Use variable importance plots, or <strong>partial dependence plots</strong>, which show how a predictor affects the outcome while averaging over the other predictors.</p>
+<p><strong>Use in political science.</strong> The approach underlies many top-performing forecasting systems, from election prediction to conflict onset modeling.</p>
+<p><strong>Trade-off.</strong> Flexible and powerful, excellent for exploratory analysis, but less interpretable than regularized regression.</p>
+<blockquote>
+<p><strong>In plain words.</strong> One decision tree is jumpy and easily misled by the quirks of its sample. A forest of many different trees averages those quirks away.</p>
+<p><strong>Check yourself.</strong> Why does letting each split see only a random subset of predictors help the forest?</p>
+<p><em>Answer: it makes the trees less alike (decorrelated), so their errors cancel more when averaged. That lowers variance.</em></p>
+</blockquote>
+<h2 id="6-support-vector-machines-svms">6. Support vector machines (SVMs)</h2>
+<p>SVMs are primarily <strong>classification</strong> algorithms, and they extend to regression (support vector regression).</p>
+<p><strong>Core idea.</strong> Imagine two classes of points, blue and red. An SVM finds the line (in higher dimensions, a <strong>hyperplane</strong>) that separates the classes with the <strong>largest possible margin</strong>, meaning the biggest distance to the nearest points of each class. Those nearest points are the <strong>support vectors</strong>.</p>
+<p><strong>Why maximize the margin?</strong> It yields a more robust classifier that generalizes better to unseen data. The logic parallels regularization in regression: avoid overfitting the boundary to the training data.</p>
+<p><strong>Only the support vectors matter.</strong> In the lecture's visualization, the black boundary separating predicted classes A and B is determined solely by the handful of observations close to it. Move any other point and the boundary does not change.</p>
+<div class="figure-note">Figure: SVM margin and support vectors · two classes (interactive figure; see the Claude doc version)</div>
+
+<p>A schematic with a straight boundary. Move any point that is not ringed and the boundary stays put.</p>
+<p><strong>Kernels.</strong> A kernel lets the algorithm behave as if the data were mapped into a higher-dimensional space where a linear separation is easier to find. It is a mathematical shortcut: you fit nonlinear boundaries without explicitly transforming the features.</p>
+<table>
+<thead>
+<tr>
+<th>Kernel</th>
+<th>Use for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Linear</td>
+<td>Linearly separable data</td>
+</tr>
+<tr>
+<td>Polynomial</td>
+<td>Curved boundaries</td>
+</tr>
+<tr>
+<td>Radial basis function (RBF)</td>
+<td>Complex nonlinear decision surfaces</td>
+</tr>
+</tbody>
+</table>
+<p>In the lecture's example the boundary curves around the data because an RBF kernel was used, something ordinary least squares or logistic regression could not capture.</p>
+<p><strong>Advantages:</strong> effective in high-dimensional spaces (hundreds or thousands of predictors); extremely flexible via kernels.</p>
+<p><strong>Drawbacks</strong></p>
+<ul>
+<li>Computationally intensive on large datasets, since every additional observation adds potential support vectors.</li>
+<li>Less interpretable: you can visualize the boundary, but the meaning of individual coefficients is hard to explain.</li>
+<li>Not inherently probabilistic: SVMs classify observations directly and do not give probabilities by default (you can add them through calibration).</li>
+</ul>
+<p>SVMs are most useful when <strong>prediction accuracy</strong> is the goal, not causal interpretation.</p>
+<blockquote>
+<p><strong>In plain words.</strong> Draw the widest possible street between the two classes. Only the houses touching the curb, the support vectors, decide where the street runs.</p>
+<p><strong>Check yourself.</strong> What does a kernel let an SVM do?</p>
+<p><em>Answer: fit a nonlinear boundary. It acts as if the data were mapped into a higher-dimensional space where a straight boundary works, without computing that transformation explicitly.</em></p>
+</blockquote>
+<h2 id="7-unsupervised-learning-clustering">7. Unsupervised learning: clustering</h2>
+<p>Every model so far (OLS, elastic net, random forest, SVM) is <strong>supervised</strong>: there is an outcome Y. In clustering there is <strong>no outcome</strong>. The goal is to uncover natural groupings, or latent structure, by finding which observations are similar on their features.</p>
+<h3 id="two-families-of-methods">Two families of methods</h3>
+<p><strong>K-means clustering</strong></p>
+<ul>
+<li>Assigns each observation to one of K clusters.</li>
+<li>Minimizes the within-cluster variance: the distance between points and their cluster centroid (center).</li>
+<li>You must choose K ahead of time. This is a major limitation, since the number of clusters is user-defined.</li>
+</ul>
+<div class="math">
+$$
+\min_{C_1,\dots,C_K}\; \sum_{k=1}^{K}\sum_{i \in C_k}\lVert x_i - \mu_k \rVert^2, \qquad \mu_k = \text{centroid of cluster } k
+$$
+</div>
+
+<p><strong>Hierarchical clustering</strong></p>
+<ul>
+<li><em>Agglomerative</em> (bottom-up): every point starts as its own cluster and clusters merge progressively.</li>
+<li><em>Divisive</em> (top-down): all points start together and are split recursively.</li>
+<li>Produces a tree called a <strong>dendrogram</strong> showing how clusters form at different similarity levels.</li>
+</ul>
+<p>Unlike supervised learning, there is no clearly correct answer. The clusters are interpretive: you must decide whether they make substantive sense.</p>
+<h3 id="cluster-validation">Cluster validation</h3>
+<p>After clustering, check whether the clusters are meaningful or just artifacts of the algorithm. The lecture names three approaches:</p>
+<table>
+<thead>
+<tr>
+<th>Approach</th>
+<th>Uses</th>
+<th>Measures</th>
+<th>How to read it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Internal</td>
+<td>Only the clustering results</td>
+<td><strong>Silhouette width</strong>: how similar an observation is to its own cluster vs. others. <strong>Dunn index</strong>: distance between clusters relative to cluster size</td>
+<td>Silhouette near 1 means well-separated clusters; higher Dunn is better</td>
+</tr>
+<tr>
+<td>External</td>
+<td>Known reference labels (if you have them)</td>
+<td><strong>Adjusted Rand Index (ARI)</strong></td>
+<td>Quantifies agreement between your clusters and the known labels</td>
+</tr>
+<tr>
+<td>Stability</td>
+<td>Resampling (bootstrap)</td>
+<td>Whether clusters persist across random samples</td>
+<td>Stable clusters are reproducible</td>
+</tr>
+</tbody>
+</table>
+<p>In applied research, do not stop at "the algorithm found three clusters." Check that they are <strong>distinct, reproducible, and substantively interpretable</strong>.</p>
+<h3 id="the-lectures-k-means-coding-example-and-its-warning">The lecture's k-means coding example (and its warning)</h3>
+<p>The R code: set a seed for reproducibility; generate 300 observations; draw two independent variables X1 and X2 from a standard normal distribution (a round blob centered at zero); put them in a data frame; run kmeans() with 3 centers; append the cluster labels to the data; plot with ggplot2.</p>
+<pre><code class="language-r">set.seed(123)
+n &lt;- 300
+X1 &lt;- rnorm(n)
+X2 &lt;- rnorm(n)
+cluster_data &lt;- data.frame(X1, X2)
+
+kmeans_model &lt;- kmeans(cluster_data, centers = 3)
+cluster_data$cluster &lt;- factor(kmeans_model$cluster)
+
+ggplot(cluster_data, aes(x = X1, y = X2, color = cluster)) +
+  geom_point(size = 3, alpha = 0.6) +
+  labs(title = &quot;K-means Clustering&quot;, x = &quot;X1&quot;, y = &quot;X2&quot;) +
+  theme_minimal()
+</code></pre>
+<p>The plot shows three clusters (green, pink, blue). <strong>But they are not meaningful.</strong> The data are two random draws centered at zero, so the truth is a single cluster. The lesson: k-means will always find clusters, even in pure noise, so you must validate them and ask whether they make substantive sense.</p>
+<div class="figure-note">Figure: k-means on pure noise · 3 clusters from 1 blob (interactive figure; see the Claude doc version)</div>
+
+<p>The lecture's demo as a picture: the colored regions are the algorithm's clusters, but the data have no real groups.</p>
+<blockquote>
+<p><strong>In plain words.</strong> Clustering sorts observations into piles by similarity, with no right answer to check against, so you must judge whether the piles mean anything.</p>
+<p><strong>Check yourself.</strong> Your k-means run returns three tidy clusters. Name two checks before you report them.</p>
+<p><em>Answer: any two of internal validation (silhouette width near 1, Dunn index), stability across bootstrap resamples, external agreement via ARI if labels exist. Always ask too whether the clusters are substantively interpretable.</em></p>
+</blockquote>
+<h2 id="8-choosing-a-model-the-lectures-comparison">8. Choosing a model: the lecture's comparison</h2>
+<p>The key takeaway: <strong>choose the model that fits your goal, not just your data.</strong></p>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Best for</th>
+<th>Strengths</th>
+<th>Limitations</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Elastic net</td>
+<td>Linear relationships needing regularization and feature selection</td>
+<td>Interpretable; works well with many correlated predictors</td>
+<td>Assumes a linear form</td>
+</tr>
+<tr>
+<td>Random forest</td>
+<td>Nonlinear relationships and complex interactions</td>
+<td>Flexible, powerful; excellent for exploratory analysis</td>
+<td>Less interpretable</td>
+</tr>
+<tr>
+<td>SVM</td>
+<td>High-dimensional data and complex classification boundaries</td>
+<td>Strong performance</td>
+<td>Computationally heavier; less transparent</td>
+</tr>
+<tr>
+<td>Clustering (unsupervised)</td>
+<td>Discovering groups when there is no outcome</td>
+<td>Reveals hidden typologies</td>
+<td>No single correct answer; K must be chosen (k-means); needs validation</td>
+</tr>
+</tbody>
+</table>
+<div class="figure-note">Figure: which method fits my goal · decision flow (interactive figure; see the Claude doc version)</div>
+
+<p>The table above as a decision path: the first question separates supervised from unsupervised, the second separates interpretation from raw prediction.</p>
+<ul>
+<li>If you care about <strong>inference or interpretability</strong>, use regularized regression.</li>
+<li>If you care about <strong>pure predictive power</strong>, random forests or SVMs will generally outperform it, as would neural networks (not covered in this lecture; they belong in a machine learning course).</li>
+<li>Always evaluate properly: train/test splits, cross-validation, and out-of-sample metrics.</li>
+</ul>
+<blockquote>
+<p><strong>Check yourself.</strong> You must explain to a policy audience which factors matter, using many correlated indicators. Which method fits best?</p>
+<p><em>Answer: elastic net. It handles many correlated predictors, selects features, and stays interpretable. A random forest or SVM would likely predict well but explain less.</em></p>
+</blockquote>
+<h2 id="9-course-materials-code-tutorials-and-practice-problems">9. Course materials: code tutorials and practice problems</h2>
+<p>These come from your Week 13 folder, not the video. They tie the lecture's prediction ideas to causal inference.</p>
+<h3 id="code-tutorial-131-potential-outcomes-and-selection-bias">Code tutorial 13.1: potential outcomes and selection bias</h3>
+<p>Every unit has two potential outcomes, Y(1) if treated and Y(0) if untreated, but we only ever observe one. This is the fundamental problem of causal inference: the individual effect is unobservable.</p>
+<div class="math">
+$$
+\tau_i = Y_i(1) - Y_i(0), \qquad \text{SATE} = \frac{1}{n}\sum_{i=1}^{n}\tau_i, \qquad \text{PATE} = \mu_1 - \mu_0
+$$
+</div>
+
+<ul>
+<li><strong>SATE</strong> (sample average treatment effect): the true average effect in <em>this</em> sample.</li>
+<li><strong>PATE</strong> (population average treatment effect): the true average effect in the population.</li>
+<li><strong>Randomization</strong> makes the difference in means an unbiased estimator: across 5,000 simulated random assignments the estimation error is centered on zero.</li>
+<li><strong>Selection bias</strong> (Section 4 of the tutorial): if units with high Y(1) select <em>into</em> treatment, the naive treated-vs-control difference overstates the true effect. The gap between the naive difference and the truth is selection bias.</li>
+</ul>
+<p>The fundamental problem as a table: for every unit, one of the two potential outcomes is always missing, so the individual effect can never be computed.</p>
+<table>
+<thead>
+<tr>
+<th>Unit</th>
+<th>Treated?</th>
+<th>Y(0)</th>
+<th>Y(1)</th>
+<th>Effect = Y(1) - Y(0)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A</td>
+<td>Yes</td>
+<td>? (missing)</td>
+<td>observed</td>
+<td>?</td>
+</tr>
+<tr>
+<td>B</td>
+<td>No</td>
+<td>observed</td>
+<td>? (missing)</td>
+<td>?</td>
+</tr>
+<tr>
+<td>C</td>
+<td>Yes</td>
+<td>? (missing)</td>
+<td>observed</td>
+<td>?</td>
+</tr>
+<tr>
+<td>D</td>
+<td>No</td>
+<td>observed</td>
+<td>? (missing)</td>
+<td>?</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p><strong>Check yourself.</strong> Why does random assignment let the difference in means recover the average effect even though every individual effect is unobservable?</p>
+<p><em>Answer: randomization makes the treated and control groups equal on average in everything else, observed or not, so the control group stands in for what the treated would have looked like untreated.</em></p>
+</blockquote>
+<h3 id="code-tutorial-132-prediction-with-traintest-splits">Code tutorial 13.2: prediction with train/test splits</h3>
+<ol>
+<li><strong>Hit classifier (IMDB movies).</strong> Define hit = revenue at least twice the budget. Split 70% train / 30% test, fit a logistic regression of hit on budget, runtime and vote average, predict on the test set (cutoff 0.5), and build a confusion matrix.</li>
+<li><strong>Accuracy vs. baseline.</strong> Compare accuracy with the share of the most common class. A model that barely beats "always predict the majority class" is not adding much (the same trap as the 95%-peace example).</li>
+<li><strong>Regression (Gapminder, 2007).</strong> Predict life expectancy from log GDP per capita with three models: m1 (log GDP), m2 (adds continent), m3 (a degree-5 polynomial interacted with continent, built as overfitting bait). A stratified split by continent keeps small groups (Oceania has only 2 countries) in both sets.</li>
+<li><strong>The punchline.</strong> In-sample RMSE always falls as the model grows, but out-of-sample RMSE shows the truth: m3 memorizes the training data (low bias, high variance) and pays for it on the test set.</li>
+</ol>
+<div class="math">
+$$
+\text{RMSE} = \sqrt{\frac{1}{n}\sum_{i=1}^{n}(y_i - \hat{y}_i)^2}
+$$
+</div>
+
+<h3 id="practice-problems-worked-examples">Practice problems: worked examples</h3>
+<p><strong>Problem 1 (metrics).</strong> Held-out data: y = {2, 6, 7, 5}, predictions = {3, 5, 6, 6}, mean of y = 5.</p>
+<ul>
+<li>Errors (y - prediction): -1, 1, 1, -1. Squared: 1, 1, 1, 1. So SSR = 4 and MSE = 4/4 = 1.</li>
+<li>TSS = (2-5)^2 + (6-5)^2 + (7-5)^2 + (5-5)^2 = 9 + 1 + 4 + 0 = 14.</li>
+</ul>
+<div class="math">
+$$
+R^2 = 1 - \frac{4}{14} = \frac{10}{14} \approx 0.714
+$$
+</div>
+
+<ul>
+<li>Interpretation: the model explains about 71% of the variation in the held-out outcomes.</li>
+</ul>
+<p><strong>Problem 2 (selection bias).</strong> Naive difference = 80 - 60 = 20. The true effect is 8, so the gap is 20 - 8 = 12. That gap is <strong>selection bias</strong>: adopters differ from non-adopters in ways (high expected benefit) that affect Y even without the program.</p>
+<p><strong>Where the other problems are covered in this packet</strong></p>
+<table>
+<thead>
+<tr>
+<th>Problem</th>
+<th>Topic</th>
+<th>See</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>3</td>
+<td>Ridge vs. lasso penalties; alpha and lambda</td>
+<td>Section 4</td>
+</tr>
+<tr>
+<td>4</td>
+<td>RMSE vs. MSE; test error vs. training error</td>
+<td>Sections 3 and 9</td>
+</tr>
+<tr>
+<td>5, 7</td>
+<td>Under/overfitting, bias-variance; lambda going to 0 or infinity</td>
+<td>Section 4</td>
+</tr>
+<tr>
+<td>6, 9</td>
+<td>Randomization, potential outcomes</td>
+<td>Section 9 (tutorial 13.1)</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Roles of training, validation, testing sets</td>
+<td>Section 2</td>
+</tr>
+<tr>
+<td>10</td>
+<td>Prediction vs. causal inference</td>
+<td>Section 1</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Quick answers for problems 5 and 7.</strong> Underfitting: the model is too simple (high bias, low variance). Overfitting: too flexible, fits noise (low bias, high variance). As lambda goes to 0 the fit approaches OLS; as lambda goes to infinity all penalized coefficients shrink toward zero (an intercept-only model). Lambda is tuned on validation data because training error always favors less penalty.</p>
+<h3 id="formula-cheat-sheet">Formula cheat sheet</h3>
+<p>One place to review every quantity from this week.</p>
+<table>
+<thead>
+<tr>
+<th>Idea</th>
+<th>In short</th>
+<th>Better when</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="#r-squared-regression">R-squared</a></td>
+<td>1 - SSR / TSS</td>
+<td>Higher, but it measures fit, not forecasting</td>
+</tr>
+<tr>
+<td><a href="#mean-squared-error-regression">MSE</a></td>
+<td>average of (y - prediction)^2</td>
+<td>Lower</td>
+</tr>
+<tr>
+<td><a href="#mean-squared-error-regression">RMSE</a></td>
+<td>square root of MSE</td>
+<td>Lower; same units as y</td>
+</tr>
+<tr>
+<td><a href="#accuracy-classification">Accuracy</a></td>
+<td>correct / total</td>
+<td>Higher; weak for rare events</td>
+</tr>
+<tr>
+<td><a href="#precision-recall-and-f1-classification">Precision</a></td>
+<td>TP / (TP + FP)</td>
+<td>Higher: fewer false alarms</td>
+</tr>
+<tr>
+<td><a href="#precision-recall-and-f1-classification">Recall</a></td>
+<td>TP / (TP + FN)</td>
+<td>Higher: fewer misses</td>
+</tr>
+<tr>
+<td><a href="#precision-recall-and-f1-classification">F1</a></td>
+<td>2 × precision × recall / (precision + recall)</td>
+<td>Higher: balances both</td>
+</tr>
+<tr>
+<td><a href="#piece-2a-ridge-penalty-l2">Ridge penalty</a></td>
+<td>sum of squared coefficients</td>
+<td>Shrinks, never zeroes</td>
+</tr>
+<tr>
+<td><a href="#piece-2b-lasso-penalty-l1">Lasso penalty</a></td>
+<td>sum of absolute coefficients</td>
+<td>Can zero out coefficients</td>
+</tr>
+<tr>
+<td><a href="#the-equation">Elastic net</a></td>
+<td>OLS loss + lambda [alpha × L1 + (1 - alpha) × L2]</td>
+<td>Many or correlated predictors</td>
+</tr>
+</tbody>
+</table>
+<h2 id="sources">Sources</h2>
+<ul>
+<li>Lecture video: "lecture 13 01" (methods_lectures, <a href="https://www.youtube.com/watch?v=R1tJj9HPi8A">YouTube</a>), transcript read in the built-in browser.</li>
+<li>Your course files: week_13.pdf, code_tutorial_13_1.R, code_tutorial_13_2.R, practice_quiz_13.pdf (Week 13 folder).</li>
+</ul>
+<p><strong>Transcript caveats.</strong> The YouTube transcript is auto-generated and contains errors; I corrected the testing share (70/15/15), the 95%/5% peace-war split, and the equation wording against your slides. Worth double-checking anything you plan to cite verbatim against the video.</p>
+<h2 id="glossary-of-methods-and-techniques">Glossary of methods and techniques</h2>
+<p>Plain-language definitions of every method and procedure named in the lecture. Each method name links back to the section that explains it in full.</p>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>What it is</th>
+<th>Use it when</th>
+</tr>
+</thead>
+<tbody>
+<tr><td id="gl-training-validation-testing-split"><a href="#2-training-validation-and-testing-data">Training / validation / testing split</a></td>
+<td>Randomly dividing the data into a set to fit the model, a set to tune its settings, and a held-out set for the final score.</td>
+<td>Building any predictive model, so scores stay honest</td>
+</tr>
+<tr><td id="gl-k-fold-cross-validation"><a href="#2-training-validation-and-testing-data">K-fold cross-validation</a></td>
+<td>Splitting the data into K folds, training on K - 1 of them, validating on the remaining fold, repeating until every fold has been held out, then averaging the scores.</td>
+<td>Data are limited, or you are tuning hyperparameters</td>
+</tr>
+<tr><td id="gl-hyperparameter-tuning"><a href="#the-two-hyperparameters">Hyperparameter tuning</a></td>
+<td>Trying different settings (such as lambda, alpha or the number of trees) and keeping the combination with the best validation score.</td>
+<td>Before the final test-set evaluation</td>
+</tr>
+<tr><td id="gl-ols-ordinary-least-squares"><a href="#piece-1-the-ols-loss">OLS (ordinary least squares)</a></td>
+<td>Regression that picks coefficients to minimize the sum of squared residuals.</td>
+<td>You want a simple baseline; it struggles with many correlated predictors</td>
+</tr>
+<tr><td id="gl-regularization"><a href="#4-elastic-net-regularized-regression">Regularization</a></td>
+<td>Adding a penalty for large coefficients to the loss, so the model stays simpler and overfits less.</td>
+<td>You have many predictors, correlated predictors or a small sample</td>
+</tr>
+<tr><td id="gl-ridge-penalty-l2"><a href="#piece-2a-ridge-penalty-l2">Ridge penalty (L2)</a></td>
+<td>A penalty equal to the sum of the squared coefficients. It shrinks every coefficient toward zero but never exactly to zero.</td>
+<td>Predictors are correlated and you want to keep them all</td>
+</tr>
+<tr><td id="gl-lasso-penalty-l1"><a href="#piece-2b-lasso-penalty-l1">Lasso penalty (L1)</a></td>
+<td>A penalty equal to the sum of the absolute values of the coefficients. It can shrink some coefficients exactly to zero, which drops those variables.</td>
+<td>You want automatic variable selection</td>
+</tr>
+<tr><td id="gl-elastic-net"><a href="#the-equation">Elastic net</a></td>
+<td>Regression that applies a mix of the ridge and lasso penalties: alpha sets the mix and lambda sets the overall strength.</td>
+<td>Data are high-dimensional or correlated and you care about prediction</td>
+</tr>
+<tr><td id="gl-adjusted-r-squared"><a href="#r-squared-regression">Adjusted R-squared</a></td>
+<td>R-squared reduced for each added predictor, so useless predictors no longer raise it automatically.</td>
+<td>Comparing models with different numbers of predictors</td>
+</tr>
+<tr><td id="gl-confusion-matrix"><a href="#precision-recall-and-f1-classification">Confusion matrix</a></td>
+<td>A 2 × 2 table of actual vs. predicted classes (true and false positives and negatives) from which accuracy, precision and recall are computed.</td>
+<td>Judging a classifier, especially for rare events</td>
+</tr>
+<tr><td id="gl-decision-tree"><a href="#5-random-forests">Decision tree</a></td>
+<td>A model that repeatedly splits the data with yes/no questions about a predictor until each group is fairly uniform.</td>
+<td>It is the building block of a random forest</td>
+</tr>
+<tr><td id="gl-bootstrap-sample-bagging"><a href="#5-random-forests">Bootstrap sample (bagging)</a></td>
+<td>A random draw from the data, with replacement, used to train one tree.</td>
+<td>Building a random forest</td>
+</tr>
+<tr><td id="gl-random-forest"><a href="#5-random-forests">Random forest</a></td>
+<td>An ensemble of many trees, each trained on its own bootstrap sample and using random predictors at each split; predictions are averaged (regression) or voted (classification).</td>
+<td>Relationships are nonlinear or involve interactions</td>
+</tr>
+<tr><td id="gl-variable-importance-plot"><a href="#5-random-forests">Variable importance plot</a></td>
+<td>A chart ranking predictors by how much they contribute to a forest's predictions.</td>
+<td>You want to know which features matter most for prediction</td>
+</tr>
+<tr><td id="gl-partial-dependence-plot"><a href="#5-random-forests">Partial dependence plot</a></td>
+<td>A chart showing how the predicted outcome changes with one predictor while averaging over the others.</td>
+<td>You want to see the shape of one predictor's effect on predictions</td>
+</tr>
+<tr><td id="gl-support-vector-machine-svm"><a href="#6-support-vector-machines-svms">Support vector machine (SVM)</a></td>
+<td>A classifier that finds the hyperplane separating the classes with the widest possible margin; the closest points are the support vectors.</td>
+<td>Many predictors or complex class boundaries</td>
+</tr>
+<tr><td id="gl-kernel"><a href="#6-support-vector-machines-svms">Kernel</a></td>
+<td>A shortcut that lets an SVM fit curved boundaries without explicitly transforming the features. Common kernels: linear, polynomial, radial basis function (RBF).</td>
+<td>A straight boundary cannot separate the classes</td>
+</tr>
+<tr><td id="gl-k-means-clustering"><a href="#two-families-of-methods">K-means clustering</a></td>
+<td>Sorts observations into K clusters by minimizing the distance between points and their cluster center. You must choose K first.</td>
+<td>You want groups and have no outcome variable</td>
+</tr>
+<tr><td id="gl-hierarchical-clustering"><a href="#two-families-of-methods">Hierarchical clustering</a></td>
+<td>Builds clusters step by step, either merging points bottom-up or splitting top-down, and draws the result as a tree called a dendrogram.</td>
+<td>You do not want to fix the number of clusters in advance</td>
+</tr>
+<tr><td id="gl-silhouette-width"><a href="#cluster-validation">Silhouette width</a></td>
+<td>Compares how close an observation is to its own cluster with how close it is to other clusters. Near 1 means well separated.</td>
+<td>Checking clusters using only the clustering results</td>
+</tr>
+<tr><td id="gl-dunn-index"><a href="#cluster-validation">Dunn index</a></td>
+<td>The distance between clusters relative to the size of the clusters. Higher is better.</td>
+<td>Checking clusters using only the clustering results</td>
+</tr>
+<tr><td id="gl-adjusted-rand-index-ari"><a href="#cluster-validation">Adjusted Rand Index (ARI)</a></td>
+<td>A score for how well your clusters agree with known labels, corrected for chance agreement.</td>
+<td>You have reference labels to compare against</td>
+</tr>
+<tr><td id="gl-stability-validation"><a href="#cluster-validation">Stability validation</a></td>
+<td>Re-running the clustering on resampled data and checking whether the same clusters appear.</td>
+<td>Testing whether clusters are reproducible</td>
+</tr>
+<tr><td id="gl-randomization-random-assignment"><a href="#code-tutorial-131-potential-outcomes-and-selection-bias">Randomization (random assignment)</a></td>
+<td>Assigning units to treatment by chance, so the groups are alike on average and the difference in means estimates the causal effect without bias.</td>
+<td>You can run an experiment and want a causal estimate</td>
+</tr>
+<tr><td id="gl-stratified-split"><a href="#code-tutorial-132-prediction-with-traintest-splits">Stratified split</a></td>
+<td>Sampling within groups (such as continent) so every group appears in both the training and test sets.</td>
+<td>A small group could vanish from the training data by chance</td>
+</tr>
+</tbody>
+</table>
+<h2 id="quick-reference-quiz-cheat-sheet">Quick reference quiz cheat sheet</h2>
+<p>Cover the answer column, say each answer out loud, then check. Anything you miss goes back in the pile for tomorrow.</p>
+<table>
+<thead>
+<tr>
+<th>Topic</th>
+<th>Quick question</th>
+<th>Answer</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="#1-forecasting-vs-causal-inference">Forecasting vs. causal</a></td>
+<td>What does forecasting optimize?</td>
+<td>Predictive accuracy (fit) on unseen data</td>
+</tr>
+<tr>
+<td><a href="#1-forecasting-vs-causal-inference">Forecasting vs. causal</a></td>
+<td>What does causal inference optimize?</td>
+<td>Identification: an unbiased estimate of a causal effect</td>
+</tr>
+<tr>
+<td><a href="#1-forecasting-vs-causal-inference">Forecasting vs. causal</a></td>
+<td>Does a 95%-accurate turnout model reveal a mailer's effect?</td>
+<td>No. Prediction is not causation</td>
+</tr>
+<tr>
+<td><a href="#2-training-validation-and-testing-data">Data splits</a></td>
+<td>Roles of <a href="#gl-training-validation-testing-split">training, validation, testing</a></td>
+<td>Fit the model, tune hyperparameters, give the final honest score</td>
+</tr>
+<tr>
+<td><a href="#2-training-validation-and-testing-data">Data splits</a></td>
+<td>Typical <a href="#gl-training-validation-testing-split">split</a>?</td>
+<td>70-80% training, 10-15% validation, 10-15% testing</td>
+</tr>
+<tr>
+<td><a href="#2-training-validation-and-testing-data">Data splits</a></td>
+<td>When use <a href="#gl-k-fold-cross-validation">k-fold cross-validation</a>?</td>
+<td>Limited data: train on K - 1 folds, validate on 1, repeat, average</td>
+</tr>
+<tr>
+<td><a href="#2-training-validation-and-testing-data">Data splits</a></td>
+<td>Why never tune on the test set?</td>
+<td>It becomes part of tuning, so the final score is too optimistic</td>
+</tr>
+<tr>
+<td><a href="#r-squared-regression">Metrics</a></td>
+<td>R-squared formula and its catch</td>
+<td>1 - SSR / TSS; always rises with more predictors; measures fit, not forecasting</td>
+</tr>
+<tr>
+<td><a href="#mean-squared-error-regression">Metrics</a></td>
+<td>MSE vs. RMSE</td>
+<td>MSE = average squared error; RMSE = its square root, in the units of y</td>
+</tr>
+<tr>
+<td><a href="#accuracy-classification">Metrics</a></td>
+<td>When is accuracy misleading?</td>
+<td>Rare events: always predicting "peace" scores 95% and finds no wars</td>
+</tr>
+<tr>
+<td><a href="#precision-recall-and-f1-classification">Metrics</a></td>
+<td>Precision</td>
+<td>TP / (TP + FP): of predicted positives, how many were right</td>
+</tr>
+<tr>
+<td><a href="#precision-recall-and-f1-classification">Metrics</a></td>
+<td>Recall</td>
+<td>TP / (TP + FN): of actual positives, how many were caught</td>
+</tr>
+<tr>
+<td><a href="#precision-recall-and-f1-classification">Metrics</a></td>
+<td>F1</td>
+<td>Harmonic mean of precision and recall: 2PR / (P + R)</td>
+</tr>
+<tr>
+<td><a href="#piece-2a-ridge-penalty-l2">Elastic net</a></td>
+<td>Ridge vs. lasso</td>
+<td><a href="#gl-ridge-penalty-l2">Ridge (L2)</a> shrinks but never zeroes; <a href="#gl-lasso-penalty-l1">lasso (L1)</a> can zero out coefficients</td>
+</tr>
+<tr>
+<td><a href="#the-two-hyperparameters">Elastic net</a></td>
+<td>What does alpha control?</td>
+<td>The ridge-lasso mix: 0 = ridge, 1 = lasso, between = <a href="#gl-elastic-net">elastic net</a></td>
+</tr>
+<tr>
+<td><a href="#the-two-hyperparameters">Elastic net</a></td>
+<td>What happens as lambda rises?</td>
+<td>More shrinkage: bias up, variance down</td>
+</tr>
+<tr>
+<td><a href="#4-elastic-net-regularized-regression">Elastic net</a></td>
+<td>When use it?</td>
+<td>Many or correlated predictors, p larger than n, want feature selection</td>
+</tr>
+<tr>
+<td><a href="#the-two-hyperparameters">Elastic net</a></td>
+<td>How are alpha and lambda chosen?</td>
+<td><a href="#gl-k-fold-cross-validation">Cross-validation</a>: pick the pair with the lowest validation error</td>
+</tr>
+<tr>
+<td><a href="#5-random-forests">Random forest</a></td>
+<td>Three ingredients</td>
+<td><a href="#gl-bootstrap-sample-bagging">Bootstrap samples</a>, random predictor subset at each split, average or vote</td>
+</tr>
+<tr>
+<td><a href="#5-random-forests">Random forest</a></td>
+<td>How do you interpret one?</td>
+<td><a href="#gl-variable-importance-plot">Variable importance plots</a> and <a href="#gl-partial-dependence-plot">partial dependence plots</a></td>
+</tr>
+<tr>
+<td><a href="#6-support-vector-machines-svms">SVM</a></td>
+<td>Core idea</td>
+<td>The <a href="#gl-support-vector-machine-svm">hyperplane</a> with the widest margin; support vectors set its position</td>
+</tr>
+<tr>
+<td><a href="#6-support-vector-machines-svms">SVM</a></td>
+<td>What is a <a href="#gl-kernel">kernel</a>?</td>
+<td>A shortcut for nonlinear boundaries: linear, polynomial or RBF</td>
+</tr>
+<tr>
+<td><a href="#6-support-vector-machines-svms">SVM</a></td>
+<td>Drawbacks</td>
+<td>Heavy on large data, hard to interpret, no probabilities by default</td>
+</tr>
+<tr>
+<td><a href="#two-families-of-methods">Clustering</a></td>
+<td>What must you choose for <a href="#gl-k-means-clustering">k-means</a>?</td>
+<td>K, ahead of time; it minimizes within-cluster variance</td>
+</tr>
+<tr>
+<td><a href="#two-families-of-methods">Clustering</a></td>
+<td><a href="#gl-hierarchical-clustering">Hierarchical clustering</a></td>
+<td>Agglomerative (bottom-up) or divisive (top-down); shown as a dendrogram</td>
+</tr>
+<tr>
+<td><a href="#cluster-validation">Clustering</a></td>
+<td>How do you validate clusters?</td>
+<td><a href="#gl-silhouette-width">Silhouette</a> (near 1 is good), <a href="#gl-dunn-index">Dunn index</a>, <a href="#gl-adjusted-rand-index-ari">ARI</a> (if labels), <a href="#gl-stability-validation">stability</a> by resampling</td>
+</tr>
+<tr>
+<td><a href="#the-lectures-k-means-coding-example-and-its-warning">Clustering</a></td>
+<td>The lecture's warning</td>
+<td>K-means finds clusters even in pure noise</td>
+</tr>
+<tr>
+<td><a href="#code-tutorial-131-potential-outcomes-and-selection-bias">Causal inference</a></td>
+<td>Fundamental problem</td>
+<td>Only one potential outcome per unit is ever observed</td>
+</tr>
+<tr>
+<td><a href="#code-tutorial-131-potential-outcomes-and-selection-bias">Causal inference</a></td>
+<td>Why <a href="#gl-randomization-random-assignment">randomize</a>?</td>
+<td>Groups are equal on average, so difference in means is unbiased</td>
+</tr>
+<tr>
+<td><a href="#practice-problems-worked-examples">Causal inference</a></td>
+<td>Selection bias in practice problem 2</td>
+<td>Naive 80 - 60 = 20 vs. true 8: bias = 12</td>
+</tr>
+</tbody>
+</table>
+<h3 id="numbers-worth-remembering">Numbers worth remembering</h3>
+<table>
+<thead>
+<tr>
+<th>Example</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Practice problem 1: MSE</td>
+<td>4 / 4 = 1</td>
+</tr>
+<tr>
+<td>Practice problem 1: R-squared</td>
+<td>1 - 4 / 14 = 10 / 14 ≈ 0.714</td>
+</tr>
+<tr>
+<td>Extra example: precision, recall, F1</td>
+<td>0.75, 0.60, ≈ 0.667</td>
+</tr>
+<tr>
+<td>Extra example: accuracy</td>
+<td>97%, even though 2 of 5 wars were missed</td>
+</tr>
+<tr>
+<td>Lecture: GDP growth model R-squared</td>
+<td>0.82 means fit, not forecast accuracy</td>
+</tr>
+</tbody>
+</table>
+<h2 id="answer-key-week-13-practice-problems">Answer key: Week 13 practice problems</h2>
+<p>Worked solutions to the ten problems in the Week 13 practice quiz (Causal Inference and Prediction). This key was worked out from the lecture and course materials, not copied from the instructor's posted key, so check it against the posted key. Attempt each problem first, then compare.</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Topic</th>
+<th>Answer at a glance</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>MSE, SSR, TSS, R-squared</td>
+<td>MSE = 1, SSR = 4, TSS = 14, R-squared = 5/7 ≈ 0.714</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Naive difference, selection bias</td>
+<td>Naive difference = 20; selection bias = 20 − 8 = 12</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Ridge, lasso, elastic net</td>
+<td>Lasso zeroes coefficients (variable selection); alpha = mix, lambda = strength</td>
+</tr>
+<tr>
+<td>4</td>
+<td>RMSE, in- vs. out-of-sample</td>
+<td>RMSE = √MSE; test error is larger; a huge gap means overfitting</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Underfitting vs. overfitting</td>
+<td>Underfit = high bias; overfit = high variance</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Why randomization works</td>
+<td>Treatment is independent of potential outcomes, so groups are equal in expectation</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Role of lambda</td>
+<td>λ → 0 gives OLS; λ → ∞ gives the intercept-only model; tune on validation data</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Train / validation / test</td>
+<td>Test set used to choose a model is no longer an honest estimate</td>
+</tr>
+<tr>
+<td>9</td>
+<td>Fundamental problem of causal inference</td>
+<td>Only one potential outcome is ever observed</td>
+</tr>
+<tr>
+<td>10</td>
+<td>Prediction vs. causation</td>
+<td>Accuracy says nothing about what would happen under a different mailer decision</td>
+</tr>
+</tbody>
+</table>
+<h3 id="problem-1-mse-ssr-tss-and-r-squared">Problem 1: MSE, SSR, TSS, and R-squared</h3>
+<p><strong>Setup.</strong> Residual = actual minus predicted. Build one table, then everything follows.</p>
+<table>
+<thead>
+<tr>
+<th>i</th>
+<th>y</th>
+<th>ŷ</th>
+<th>y − ŷ</th>
+<th>(y − ŷ)²</th>
+<th>y − ȳ</th>
+<th>(y − ȳ)²</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>2</td>
+<td>3</td>
+<td>−1</td>
+<td>1</td>
+<td>−3</td>
+<td>9</td>
+</tr>
+<tr>
+<td>2</td>
+<td>6</td>
+<td>5</td>
+<td>1</td>
+<td>1</td>
+<td>1</td>
+<td>1</td>
+</tr>
+<tr>
+<td>3</td>
+<td>7</td>
+<td>6</td>
+<td>1</td>
+<td>1</td>
+<td>2</td>
+<td>4</td>
+</tr>
+<tr>
+<td>4</td>
+<td>5</td>
+<td>6</td>
+<td>−1</td>
+<td>1</td>
+<td>0</td>
+<td>0</td>
+</tr>
+<tr>
+<td>Sum</td>
+<td></td>
+<td></td>
+<td></td>
+<td>4</td>
+<td></td>
+<td>14</td>
+</tr>
+</tbody>
+</table>
+<p><strong>(a)</strong> The average squared miss:</p>
+<div class="math">
+$$
+\text{MSE} = \frac{1}{n}\sum_{i=1}^{n}(y_i - \hat{y}_i)^2 = \frac{4}{4} = 1
+$$
+</div>
+
+<p><strong>(b)</strong> SSR is the model's total squared error; TSS is the total squared error of always guessing the mean:</p>
+<div class="math">
+$$
+\text{SSR} = 4, \qquad \text{TSS} = 14, \qquad R^2 = 1 - \frac{\text{SSR}}{\text{TSS}} = 1 - \frac{4}{14} = \frac{5}{7} \approx 0.714
+$$
+</div>
+
+<p><strong>(c)</strong> The model explains about 71% of the variation in y across these 4 held-out observations.</p>
+<blockquote>
+<p><strong>Watch out:</strong> Squaring comes before summing. The raw residuals add to 0 (−1 + 1 + 1 − 1), which would give a meaningless MSE of 0. Also, MSE = SSR / n, so they are related but not the same number.</p>
+</blockquote>
+<h3 id="problem-2-naive-difference-and-selection-bias">Problem 2: Naive difference and selection bias</h3>
+<p><strong>(a)</strong> Naive difference = 80 − 60 = <strong>20</strong>.</p>
+<p><strong>(b)</strong> The gap between the naive difference and the true effect is <strong>selection bias</strong>. Adopters differ from non-adopters in ways that affect Y even without the program, because municipalities with high expected benefit chose to adopt. The naive difference mixes the true effect with that pre-existing gap:</p>
+<div class="math">
+$$
+\underbrace{20}_{\text{naive difference}} = \underbrace{8}_{\text{true ATE}} + \underbrace{12}_{\text{selection bias}}
+$$
+</div>
+
+<p>In potential-outcomes terms, selection bias is the difference in the groups' untreated outcomes:</p>
+<div class="math">
+$$
+\text{Selection bias} = E[Y_i(0) \mid D_i = 1] - E[Y_i(0) \mid D_i = 0]
+$$
+</div>
+
+<p>The naive estimate of 20 overstates the true effect of 8 by 12.</p>
+<h3 id="problem-3-ridge-lasso-and-elastic-net">Problem 3: Ridge, lasso, and elastic net</h3>
+<p>Penalty terms (each is added to the squared-error loss and multiplied by lambda):</p>
+<div class="math">
+$$
+\text{Ridge (L2): } \lVert\beta\rVert_2^2 = \sum_{j=1}^{p}\beta_j^2 \qquad\qquad \text{Lasso (L1): } \lVert\beta\rVert_1 = \sum_{j=1}^{p}|\beta_j|
+$$
+</div>
+
+<p><strong>(a)</strong> <strong>Lasso</strong> can set coefficients exactly to zero. The L1 penalty has a corner at zero, so the best fit can land exactly on it. Practical task: <strong>automatic variable selection</strong>, keeping the strongest predictors and dropping weak ones. Ridge only shrinks coefficients toward zero without reaching it.</p>
+<p><strong>(b)</strong> Elastic net combines both penalties:</p>
+<div class="math">
+$$
+\text{OLS loss} + \lambda\left[\alpha\,\lVert\beta\rVert_1 + (1-\alpha)\,\lVert\beta\rVert_2^2\right]
+$$
+</div>
+
+<ul>
+<li><strong>alpha</strong> controls the mix: alpha = 1 is lasso, alpha = 0 is ridge, values between are elastic net.</li>
+<li><strong>lambda</strong> controls the overall penalty strength: lambda = 0 is plain OLS, and a large lambda shrinks coefficients hard.</li>
+</ul>
+<h3 id="problem-4-rmse-and-in-sample-vs-out-of-sample-error">Problem 4: RMSE and in-sample vs. out-of-sample error</h3>
+<p><strong>(a)</strong> RMSE is the square root of MSE:</p>
+<div class="math">
+$$
+\text{RMSE} = \sqrt{\text{MSE}}
+$$
+</div>
+
+<p>Analysts prefer it because it is in the <strong>same units as y</strong> (MSE is in squared units), so it reads as a typical prediction miss.</p>
+<p><strong>(b)</strong> The model is fit to the training data, so it fits the real pattern (signal) <strong>and</strong> some of that sample's random quirks (noise). The noise it fit lowers training error but does not carry over to new data, so training error is optimistically low and test error is typically larger. An <strong>enormous gap signals overfitting</strong>: the model memorized the training set instead of learning patterns that generalize.</p>
+<h3 id="problem-5-underfitting-and-overfitting">Problem 5: Underfitting and overfitting</h3>
+<ul>
+<li><strong>Underfitting:</strong> the model is too simple to capture the real pattern. It has <strong>high bias</strong> (systematically off) and low variance, and error is high on both training and test data.</li>
+<li><strong>Overfitting:</strong> the model is too flexible and fits noise along with signal. It has <strong>low bias</strong> but <strong>high variance</strong> (predictions change a lot with a different sample), with low training error and high test error.</li>
+</ul>
+<h3 id="problem-6-why-randomization-makes-difference-in-means-unbiased">Problem 6: Why randomization makes difference-in-means unbiased</h3>
+<p>Random assignment makes treatment independent of the potential outcomes, so the treated and control groups are <strong>equal in expectation on everything</strong>, both observed and unobserved characteristics. That means the control group's average outcome is a valid stand-in for what the treated group would have had without treatment:</p>
+<div class="math">
+$$
+E[Y_i(0) \mid D_i = 1] = E[Y_i(0) \mid D_i = 0] \quad\Rightarrow\quad E[\bar Y_{\text{treated}} - \bar Y_{\text{control}}] = \text{ATE}
+$$
+</div>
+
+<p>Selection bias is zero, so the difference in means is unbiased for the average treatment effect. What randomization equalizes: <strong>all pre-treatment characteristics and the untreated potential outcomes</strong> across the two groups.</p>
+<h3 id="problem-7-the-role-of-lambda">Problem 7: The role of lambda</h3>
+<p><strong>(a)</strong> As lambda → 0 the penalty vanishes, so the fit approaches <strong>ordinary least squares (OLS)</strong>: unrestricted coefficients, best training fit, risk of overfitting.</p>
+<p><strong>(b)</strong> As lambda → ∞ the penalty dominates and the coefficients are shrunk to zero (toward zero for ridge, exactly zero for lasso). The model approaches the <strong>intercept-only model</strong>, which predicts the mean of y for everyone and underfits.</p>
+<p><strong>(c)</strong> Training error can only go down as lambda shrinks (the penalty just adds a constraint), so minimizing it would always choose lambda = 0, the most overfit model. A <strong>validation set</strong> (or cross-validation) measures performance on data the model was not fit to, so it picks the lambda that balances bias and variance.</p>
+<h3 id="problem-8-training-validation-and-testing-sets">Problem 8: Training, validation, and testing sets</h3>
+<ul>
+<li><strong>Training set:</strong> used to <strong>fit</strong> the model's parameters.</li>
+<li><strong>Validation set:</strong> used to <strong>tune</strong> hyperparameters (like lambda or alpha) and <strong>choose among models</strong>.</li>
+<li><strong>Test set:</strong> used <strong>once, at the end</strong>, to report an honest estimate of out-of-sample performance.</li>
+</ul>
+<p><strong>The error:</strong> using test-set performance to choose among models leaks information from the test set into the modeling decisions (<strong>data leakage</strong>). The test set is then no longer untouched, so its performance estimate is <strong>optimistically biased</strong>, because you picked the model that happened to do best on those particular observations.</p>
+<h3 id="problem-9-the-fundamental-problem-of-causal-inference">Problem 9: The fundamental problem of causal inference</h3>
+<ul>
+<li><strong>Y_i(1)</strong> is unit i's outcome <strong>if treated</strong>.</li>
+<li><strong>Y_i(0)</strong> is unit i's outcome <strong>if not treated</strong>.</li>
+<li>The individual treatment effect is the difference:</li>
+</ul>
+<div class="math">
+$$
+\tau_i = Y_i(1) - Y_i(0)
+$$
+</div>
+
+<p>For any unit we observe only one of the two, because it is either treated or not: the observed outcome is Y_i = D_i·Y_i(1) + (1 − D_i)·Y_i(0). The other is a <strong>counterfactual</strong> that never happens, so <strong>tau_i can never be observed</strong>. This is why we estimate averages (ATE) and rely on assumptions or randomization.</p>
+<h3 id="problem-10-prediction-vs-causal-inference">Problem 10: Prediction vs. causal inference</h3>
+<p>A model that predicts turnout with 95% accuracy shows that features <strong>correlate</strong> with turnout in the data it saw. It does not show what would happen to turnout <strong>if the campaign changed who gets a mailer</strong>, which is a counterfactual question. The conclusion ignores that:</p>
+<ul>
+<li>Mailers may have been <strong>targeted</strong> at likely voters, so the model can predict turnout well from selection (for example, past voting history) without the mailer doing anything.</li>
+<li>Prediction needs only a stable pattern; causal inference needs a <strong>comparison between treated and untreated outcomes for the same kind of unit</strong>, which requires randomization or a credible identification strategy.</li>
+<li>High accuracy can also come largely from base rates, with no link to the mailer's effect.</li>
+</ul>
+<p>Prediction answers "what will happen?" and causal inference answers "what would happen if we intervened?"</p>
+</body></html>
