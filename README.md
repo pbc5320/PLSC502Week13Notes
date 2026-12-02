@@ -5,4 +5,4 @@ Notes packet for the Week 13 lecture (Predictions, Forecasting, and Clustering):
 - `index.html` is the page for GitHub Pages (equations render with MathJax).
 - `PLSC502_Week13_Notes.md` is the same content as plain Markdown.
 
-Note: the ten interactive figures from the original Claude doc are not included; they appear as labeled placeholders.
+The ten figures are static SVG versions of the interactive figures in the original Claude doc (in `figures/`).

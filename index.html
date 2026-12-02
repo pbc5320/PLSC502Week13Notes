@@ -20,6 +20,7 @@ pre{padding:12px;overflow-x:auto}
 .math{overflow-x:auto;margin:.6em 0}
 .figure-note{margin:1em 0;padding:.6em 1em;border:1px dashed #9aa5b1;border-radius:4px;color:#57606a;background:#fafbfc;font-size:.9rem}
 a{color:#0969da}
+.fig{margin:1.2em 0;text-align:center}.fig img{max-width:100%;height:auto;border:1px solid #d0d7de;border-radius:6px}
 td:target{background:#fff3b0}
 </style></head><body>
 <h1 id="plsc-502-week-13-notes-packet-predictions-forecasting-and-clustering">PLSC 502 Week 13 Notes Packet: Predictions, Forecasting, and Clustering</h1>
@@ -46,7 +47,7 @@ td:target{background:#fff3b0}
 <li>Introduce <strong>unsupervised learning</strong> through <strong>clustering</strong>.</li>
 </ol>
 <p>The thread connecting all four: a model that fits the data you already have is not necessarily a model that predicts well on data you have not seen. Almost everything in this lecture is a tool for managing that gap.</p>
-<div class="figure-note">Figure: concept map of the lecture · goal, 3 steps, 2 model families (interactive figure; see the Claude doc version)</div>
+<figure class="fig"><img src="figures/concept-map.svg" alt="concept map of the lecture · goal, 3 steps, 2 model families"></figure>
 
 <p>Read the map top to bottom: the goal drives three steps, and the models you fit split into supervised and unsupervised families.</p>
 <p><strong>Vocabulary to keep handy</strong></p>
@@ -198,7 +199,7 @@ td:target{background:#fff3b0}
 </tbody>
 </table>
 <p><strong>Typical split.</strong> The slides give 70-80% training, 10-15% validation, 10-15% testing. In the video the instructor says 70% training, 15% validation and then "50%" testing; that is a slip of the tongue, since the three must sum to 100% (70/15/15).</p>
-<div class="figure-note">Figure: typical train / validation / test split · 70-15-15 (interactive figure; see the Claude doc version)</div>
+<figure class="fig"><img src="figures/split-bar.svg" alt="typical train / validation / test split · 70-15-15"></figure>
 
 <p>Training teaches the model, validation refines it, and testing judges it.</p>
 <p><strong>Why the test set must stay untouched.</strong> The test set provides the only honest estimate of out-of-sample performance. If you peek at test performance to choose among models, the test set has become part of your tuning and the estimate is too optimistic (practice question 8).</p>
@@ -212,7 +213,7 @@ td:target{background:#fff3b0}
 4. Repeat so each fold takes a turn as the validation set.
 5. Average the K performance scores.</p>
 <p>This gives every observation a chance to be in a validation set and yields a more stable estimate of model performance than a single split.</p>
-<div class="figure-note">Figure: 5-fold cross-validation · 5 rounds (interactive figure; see the Claude doc version)</div>
+<figure class="fig"><img src="figures/cross-validation.svg" alt="5-fold cross-validation · 5 rounds"></figure>
 
 <p>Each row is one round: the highlighted fold is held out for validation while the other four train the model.</p>
 <p><strong>How the pieces fit together (the lecture's framework)</strong></p>
@@ -286,7 +287,7 @@ $$
 
 <p><strong>Lecture example (civil conflict).</strong> Recall captures whether you <em>miss</em> real wars; precision captures how many of your <em>predicted</em> wars actually occur. High accuracy with a low F1 usually means the model is missing rare positive cases. A high F1 means it balances sensitivity and specificity well, which is ideal for rare-event forecasting.</p>
 <p><strong>Extra worked example (mine, not from the lecture).</strong> In 100 country-years, 5 wars occur. A model flags 4 wars, 3 correctly (TP = 3, FP = 1, FN = 2). Precision = 3/4 = 0.75; recall = 3/5 = 0.60; F1 = 2(0.75)(0.60)/(0.75 + 0.60) = 0.90/1.35 ≈ 0.667. Accuracy = (3 + 94)/100 = 97%, which looks great but hides that two of five wars were missed.</p>
-<div class="figure-note">Figure: confusion matrix · TP 3, FN 2, FP 1, TN 94 (interactive figure; see the Claude doc version)</div>
+<figure class="fig"><img src="figures/confusion-matrix.svg" alt="confusion matrix · TP 3, FN 2, FP 1, TN 94"></figure>
 
 <p>The extra example as a picture. Accuracy counts the green and grey cells (97 of 100), but the red cell, two missed wars, is the failure that recall and F1 expose.</p>
 <table>
@@ -391,11 +392,11 @@ $$
 </tr>
 </tbody>
 </table>
-<div class="figure-note">Figure: alpha spectrum · ridge, elastic net, lasso (interactive figure; see the Claude doc version)</div>
+<figure class="fig"><img src="figures/alpha-spectrum.svg" alt="alpha spectrum · ridge, elastic net, lasso"></figure>
 
 <p>Alpha chooses the kind of penalty; lambda chooses how heavy it is.</p>
 <p>In practice both are tuned by <strong>cross-validation</strong>: pick the combination that minimizes validation error (for example, validation MSE).</p>
-<div class="figure-note">Figure: bias-variance schematic · where to tune lambda (interactive figure; see the Claude doc version)</div>
+<figure class="fig"><img src="figures/bias-variance.svg" alt="bias-variance schematic · where to tune lambda"></figure>
 
 <p>Why lambda is tuned on validation data: training error always prefers the most flexible model, but validation error shows where flexibility starts to hurt.</p>
 <h3 id="elastic-net-vs-ols-the-lectures-comparison">Elastic net vs. OLS (the lecture's comparison)</h3>
@@ -449,7 +450,7 @@ $$
 <li><strong>Random predictors at each split:</strong> at every split, the tree considers only a random subset of the predictors. This decorrelates the trees and reduces variance.</li>
 <li><strong>Aggregate:</strong> for regression, average the trees' predictions; for classification, take a majority vote.</li>
 </ol>
-<div class="figure-note">Figure: random forest flow · bootstrap, trees, combine (interactive figure; see the Claude doc version)</div>
+<figure class="fig"><img src="figures/random-forest.svg" alt="random forest flow · bootstrap, trees, combine"></figure>
 
 <p>The three steps as a picture. Three trees are drawn here; a real forest grows hundreds.</p>
 <p><strong>What a single tree does (lecture diagram).</strong> Each node is a split on a predictor, for example "is x2 &lt; 0.82?" If no, go one way; otherwise go the other. The data are partitioned recursively into increasingly homogeneous subsets. Some trees overestimate and others underestimate, but collectively they balance out. The power of the forest comes from <strong>diversity</strong>: each tree learns slightly different patterns, so the ensemble is far more stable than any one tree.</p>
@@ -472,7 +473,7 @@ $$
 <p><strong>Core idea.</strong> Imagine two classes of points, blue and red. An SVM finds the line (in higher dimensions, a <strong>hyperplane</strong>) that separates the classes with the <strong>largest possible margin</strong>, meaning the biggest distance to the nearest points of each class. Those nearest points are the <strong>support vectors</strong>.</p>
 <p><strong>Why maximize the margin?</strong> It yields a more robust classifier that generalizes better to unseen data. The logic parallels regularization in regression: avoid overfitting the boundary to the training data.</p>
 <p><strong>Only the support vectors matter.</strong> In the lecture's visualization, the black boundary separating predicted classes A and B is determined solely by the handful of observations close to it. Move any other point and the boundary does not change.</p>
-<div class="figure-note">Figure: SVM margin and support vectors · two classes (interactive figure; see the Claude doc version)</div>
+<figure class="fig"><img src="figures/svm-margin.svg" alt="SVM margin and support vectors · two classes"></figure>
 
 <p>A schematic with a straight boundary. Move any point that is not ringed and the boundary stays put.</p>
 <p><strong>Kernels.</strong> A kernel lets the algorithm behave as if the data were mapped into a higher-dimensional space where a linear separation is easier to find. It is a mathematical shortcut: you fit nonlinear boundaries without explicitly transforming the features.</p>
@@ -584,7 +585,7 @@ ggplot(cluster_data, aes(x = X1, y = X2, color = cluster)) +
   theme_minimal()
 </code></pre>
 <p>The plot shows three clusters (green, pink, blue). <strong>But they are not meaningful.</strong> The data are two random draws centered at zero, so the truth is a single cluster. The lesson: k-means will always find clusters, even in pure noise, so you must validate them and ask whether they make substantive sense.</p>
-<div class="figure-note">Figure: k-means on pure noise · 3 clusters from 1 blob (interactive figure; see the Claude doc version)</div>
+<figure class="fig"><img src="figures/kmeans-noise.svg" alt="k-means on pure noise · 3 clusters from 1 blob"></figure>
 
 <p>The lecture's demo as a picture: the colored regions are the algorithm's clusters, but the data have no real groups.</p>
 <blockquote>
@@ -630,7 +631,7 @@ ggplot(cluster_data, aes(x = X1, y = X2, color = cluster)) +
 </tr>
 </tbody>
 </table>
-<div class="figure-note">Figure: which method fits my goal · decision flow (interactive figure; see the Claude doc version)</div>
+<figure class="fig"><img src="figures/decision-flow.svg" alt="which method fits my goal · decision flow"></figure>
 
 <p>The table above as a decision path: the first question separates supervised from unsupervised, the second separates interpretation from raw prediction.</p>
 <ul>
